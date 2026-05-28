@@ -260,14 +260,6 @@ SENSOR_TYPES: tuple[MammotionSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     MammotionSensorEntityDescription(
-        key="gps_stars",
-        state_class=SensorStateClass.MEASUREMENT,
-        device_class=None,
-        native_unit_of_measurement=None,
-        value_fn=lambda mower_data: mower_data.report_data.rtk.gps_stars,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    MammotionSensorEntityDescription(
         key="area",
         state_class=SensorStateClass.MEASUREMENT,
         device_class=None,
@@ -322,24 +314,6 @@ SENSOR_TYPES: tuple[MammotionSensorEntityDescription, ...] = (
             mower_data.non_work_hours.start_time,
             mower_data.non_work_hours.end_time,
         ),
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    MammotionSensorEntityDescription(
-        key="l1_satellites",
-        state_class=SensorStateClass.MEASUREMENT,
-        device_class=None,
-        native_unit_of_measurement=None,
-        value_fn=lambda mower_data: (mower_data.report_data.rtk.co_view_stars >> 0)
-        & 255,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    MammotionSensorEntityDescription(
-        key="l2_satellites",
-        state_class=SensorStateClass.MEASUREMENT,
-        device_class=None,
-        native_unit_of_measurement=None,
-        value_fn=lambda mower_data: (mower_data.report_data.rtk.co_view_stars >> 8)
-        & 255,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     # MammotionSensorEntityDescription(
@@ -412,6 +386,39 @@ SENSOR_TYPES: tuple[MammotionSensorEntityDescription, ...] = (
     # - WiFi status
     # 'real_pos_x': -142511, 'real_pos_y': -20548, 'real_toward': 50915, (robot position)
 )
+
+# GNSS/RTK satellite-count sensors. Only meaningful on devices with satellite
+# positioning; vision-only units (e.g. Yuka Mini 2 / YUKA_ML) have no GNSS receiver and
+# always report 0, so async_setup_entry skips these for such devices.
+GNSS_SATELLITE_SENSOR_TYPES: tuple[MammotionSensorEntityDescription, ...] = (
+    MammotionSensorEntityDescription(
+        key="gps_stars",
+        state_class=SensorStateClass.MEASUREMENT,
+        device_class=None,
+        native_unit_of_measurement=None,
+        value_fn=lambda mower_data: mower_data.report_data.rtk.gps_stars,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    MammotionSensorEntityDescription(
+        key="l1_satellites",
+        state_class=SensorStateClass.MEASUREMENT,
+        device_class=None,
+        native_unit_of_measurement=None,
+        value_fn=lambda mower_data: (mower_data.report_data.rtk.co_view_stars >> 0)
+        & 255,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    MammotionSensorEntityDescription(
+        key="l2_satellites",
+        state_class=SensorStateClass.MEASUREMENT,
+        device_class=None,
+        native_unit_of_measurement=None,
+        value_fn=lambda mower_data: (mower_data.report_data.rtk.co_view_stars >> 8)
+        & 255,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+)
+
 
 SENSOR_ERROR_TYPES: tuple[MammotionErrorSensorEntityDescription, ...] = (
     MammotionErrorSensorEntityDescription(
@@ -559,6 +566,16 @@ async def async_setup_entry(
             MammotionSensorEntity(mower.reporting_coordinator, description)
             for description in SENSOR_TYPES
         )
+
+        # GNSS satellite-count sensors only apply to devices with satellite positioning.
+        # A vision-only Yuka Mini 2 (YUKA_ML) has no GNSS receiver and always reports 0,
+        # so skip creating these dead sensors for it.
+        if not DeviceType.is_yuka_ml(mower.device.device_name):
+            entities.extend(
+                MammotionSensorEntity(mower.reporting_coordinator, description)
+                for description in GNSS_SATELLITE_SENSOR_TYPES
+            )
+
         entities.extend(
             MammotionWorkSensorEntity(mower.reporting_coordinator, description)
             for description in WORK_SENSOR_TYPES
